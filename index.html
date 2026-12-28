@@ -199,6 +199,22 @@
       .sort-select { width: 93px; padding: 0 6px; font-size: 11px; }
       .btn { padding: 8px 10px; }
     }
+
+    #synthesisStudio[hidden] { display:none !important; }
+    .studio-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin:8px 0 20px; }
+    .studio-head h2 { margin:5px 0; font-size:22px; }
+    .studio-panel { background:#fff; border:1px solid var(--line); border-radius:20px; padding:24px; box-shadow:var(--shadow); }
+    .studio-message { background:var(--accent-soft); color:#494477; padding:15px 18px; border-radius:13px; margin-bottom:20px; font-size:13px; }
+    .synthesis-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .synthesis-option { display:flex; align-items:center; gap:9px; border:1px solid var(--line); border-radius:10px; padding:11px; font-size:12px; cursor:pointer; }
+    .synthesis-option:has(input:checked) { background:#f7f6ff; border-color:#bdb5f1; color:var(--accent-dark); }
+    .synthesis-option input { accent-color:var(--accent); }
+    .custom-row { display:flex; gap:8px; margin:12px 0 20px; }
+    .custom-row input { flex:1; min-width:0; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:12px; }
+    .studio-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    #synthesisResult { min-height:280px; }
+    @media(max-width:760px) { .studio-head { flex-direction:column; } .studio-panel { padding:17px; } .synthesis-options { grid-template-columns:1fr; } .custom-row { flex-direction:column; } }
+
   </style>
 </head>
 <body>
@@ -257,7 +273,25 @@
 
       <div class="tag-strip" id="tagStrip"></div>
 
-      <section>
+      <section id="synthesisStudio" hidden>
+        <div class="studio-head">
+          <div><div class="eyebrow">PROMPT BUILDER</div><h2>統整提示詞工作室</h2>
+          <p class="subtitle">選擇你想統整的內容類型，可以複選，也可以新增自己的類型。</p></div>
+          <button class="btn" id="studioBackBtn" type="button">← 返回收藏庫</button>
+        </div>
+        <div class="studio-panel">
+          <div class="studio-message"><strong>你好！這裡是「統整」提示詞工作室。</strong><br>你這次想製作哪一種類型的統整提示詞？</div>
+          <div class="field"><label>選擇統整類型（可複選）</label><div id="synthesisOptions" class="synthesis-options"></div></div>
+          <div class="custom-row"><input id="customSynthesisType" placeholder="新增自訂類型，例如：訪談逐字稿統整" maxlength="40"><button class="btn" id="addSynthesisTypeBtn" type="button">＋ 新增</button></div>
+          <div class="field"><label for="synthesisDetails">補充需求（選填）</label><textarea id="synthesisDetails" placeholder="例如：保留專有名詞、整理成考前複習筆記，不要刪除重要細節。"></textarea></div>
+          <div class="studio-actions"><button class="btn btn-primary" id="buildSynthesisBtn" type="button">產生完整提示詞</button><button class="btn" id="resetSynthesisBtn" type="button">重新開始</button></div>
+          <div class="field" id="synthesisResultWrap" hidden><label for="synthesisResult">產生的提示詞</label><textarea id="synthesisResult"></textarea>
+            <div class="studio-actions"><button class="btn btn-primary" id="copySynthesisBtn" type="button">複製提示詞</button><button class="btn" id="saveSynthesisBtn" type="button">儲存到收藏庫</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="promptListSection">
         <div class="section-heading">
           <h2 id="listHeading">所有提示詞</h2>
           <span class="result-count" id="resultCount">0 個項目</span>
@@ -331,7 +365,8 @@
     { name: '創意點子', icon: '✎', subs: ['寫歌詞', '寫 RAP', '寫詩'] },
     { name: '報告', icon: '▤', subs: ['專題', '商業報告'] },
     { name: '聊天', icon: '☻', subs: ['知性的長輩', '損友', '像某某一樣的人'] },
-    { name: '貼文', icon: '✉', subs: ['節慶貼文', '品牌貼文', '活動宣傳', '生活分享'] }
+    { name: '貼文', icon: '✉', subs: ['節慶貼文', '品牌貼文', '活動宣傳', '生活分享'] },
+    { name: '統整', icon: '▤', subs: ['課堂筆記統整', '教材與講義統整', '考試重點整理', '多份資料整合', '專題報告統整', '研究文獻統整', '歷史脈絡整理', '事件與時間軸統整', '表格與數據統整', '優缺點比較分析', '會議紀錄統整', '文章摘要與重點歸納'] }
   ];
 
   const makePrompt = (title, category, subcategory, description, content) => ({
@@ -813,6 +848,74 @@ B.【選項 B】
     } catch (error) {
       alert('無法讀取這個備份檔。請確認它是 Prompt Shelf 匯出的 JSON 檔。');
     } finally { event.target.value = ''; }
+  });
+
+
+  // 統整工作室：新增功能，不覆蓋原有提示詞資料與功能。
+  let synthesisTypes = categories.find(c => c.name === '統整').subs.slice();
+  function renderSynthesisOptions() {
+    $('synthesisOptions').innerHTML = synthesisTypes.map(name =>
+      `<label class="synthesis-option"><input type="checkbox" value="${escapeHTML(name)}"><span>${escapeHTML(name)}</span></label>`
+    ).join('');
+  }
+  function showSynthesisStudio() {
+    $('synthesisStudio').hidden = false;
+    $('promptListSection').hidden = true;
+    searchInput.closest('.toolbar').hidden = true;
+    tagStrip.hidden = true;
+    $('pageTitle').textContent = '統整提示詞工作室';
+    $('pageSubtitle').textContent = '選擇統整類型，建立符合需求的提示詞。';
+    $('totalStat').parentElement.parentElement.hidden = true;
+    renderSynthesisOptions();
+  }
+  function hideSynthesisStudio() {
+    $('synthesisStudio').hidden = true;
+    $('promptListSection').hidden = false;
+    searchInput.closest('.toolbar').hidden = false;
+    tagStrip.hidden = false;
+    $('totalStat').parentElement.parentElement.hidden = false;
+    $('pageTitle').textContent = '我的提示詞收藏庫';
+    $('pageSubtitle').textContent = '把好用的 ChatGPT 提示詞收好，下次不用重新想。';
+    activeCategory = '全部'; activeSubcategory = '全部'; render();
+  }
+  $('addSynthesisTypeBtn').addEventListener('click', () => {
+    const value = $('customSynthesisType').value.trim();
+    if (!value) return showToast('請先輸入自訂類型。');
+    if (synthesisTypes.some(x => x.toLowerCase() === value.toLowerCase())) return showToast('這個類型已存在。');
+    synthesisTypes.push(value); $('customSynthesisType').value = ''; renderSynthesisOptions();
+    [...$('synthesisOptions').querySelectorAll('input')].find(x => x.value === value).checked = true;
+  });
+  $('buildSynthesisBtn').addEventListener('click', () => {
+    const selected = [...$('synthesisOptions').querySelectorAll('input:checked')].map(x => x.value);
+    if (!selected.length) return showToast('請至少選擇一種統整類型。');
+    const details = $('synthesisDetails').value.trim() || '請依照資料內容特性，選擇清楚且有邏輯的整理方式。';
+    $('synthesisResult').value = `請你擔任專業資料統整與分析助理，協助我完成以下內容。\n\n【統整類型】\n${selected.map((x,i)=>`${i+1}. ${x}`).join('\n')}\n\n【原始資料】\n（請在此貼上需要統整的資料。）\n\n【補充需求】\n${details}\n\n【統整要求】\n1. 完整閱讀所有資料，不要忽略重要段落、細節、專有名詞、數字或例子。\n2. 依照主題與邏輯分類，建立清楚的標題、次標題與層級。\n3. 保留原始資料的核心意思與必要細節，不要擅自刪除或扭曲內容。\n4. 合併重複資訊；若資料有差異或矛盾，請分別列出，不要自行判定哪個正確。\n5. 區分原文事實、整理歸納與推論；沒有提供的內容不要編造。\n6. 使用繁體中文，表達清楚、有條理。\n7. 完成後檢查是否遺漏，並列出需要我補充或確認的地方。\n\n請根據以上要求開始統整。`;
+    $('synthesisResultWrap').hidden = false;
+  });
+  $('resetSynthesisBtn').addEventListener('click', () => {
+    $('synthesisOptions').querySelectorAll('input').forEach(x => x.checked = false);
+    $('synthesisDetails').value = ''; $('synthesisResult').value = ''; $('synthesisResultWrap').hidden = true;
+  });
+  $('studioBackBtn').addEventListener('click', hideSynthesisStudio);
+  $('copySynthesisBtn').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('synthesisResult').value); showToast('已複製統整提示詞！'); }
+    catch (e) { $('synthesisResult').select(); showToast('請按 Ctrl+C 複製。'); }
+  });
+  $('saveSynthesisBtn').addEventListener('click', () => {
+    const content = $('synthesisResult').value.trim();
+    const selected = [...$('synthesisOptions').querySelectorAll('input:checked')].map(x => x.value);
+    if (!content) return;
+    prompts.unshift(makePrompt(`統整：${selected.slice(0,2).join('、')}${selected.length > 2 ? '等' : ''}`, '統整', selected.join('、'), '由統整提示詞工作室產生。', content));
+    savePrompts(); showToast('已儲存到收藏庫！');
+  });
+  categoryNav.addEventListener('click', event => {
+    const button = event.target.closest('[data-category]');
+    if (!button) return;
+    if (button.dataset.category === '統整') {
+      activeCategory = '統整'; activeSubcategory = '全部'; renderNav(); showSynthesisStudio();
+    } else if (!$('synthesisStudio').hidden) {
+      hideSynthesisStudio(); activeCategory = button.dataset.category; activeSubcategory = '全部'; render();
+    }
   });
 
   renderCategoryOptions();
